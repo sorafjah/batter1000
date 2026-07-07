@@ -1,0 +1,998 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>千本ノック ストラックアウト</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html, body {
+    width:100%; height:100%; overflow:hidden;
+    background:#1a1440;
+    font-family:'BIZ UDPGothic', sans-serif;
+    touch-action:none;
+    -webkit-user-select:none; user-select:none;
+    -webkit-touch-callout:none;
+    position:fixed;
+  }
+  #gameCanvas { position:fixed; inset:0; width:100%; height:100%; display:block; touch-action:none; }
+
+  /* ===== HUD ===== */
+  #hud {
+    position:fixed; top:0; left:0; right:0;
+    padding:calc(env(safe-area-inset-top, 0px) + 10px) 14px 8px;
+    display:flex; justify-content:space-between; align-items:flex-start;
+    pointer-events:none; z-index:10;
+  }
+  .hudBox {
+    background:rgba(16,10,46,.72); border:2px solid rgba(255,255,255,.25);
+    border-radius:14px; padding:8px 14px; color:#fff;
+    backdrop-filter:blur(4px);
+  }
+  #ballsBox { font-size:15px; font-weight:700; letter-spacing:.5px; }
+  #ballsRow { margin-top:3px; font-size:17px; line-height:1; letter-spacing:2px; }
+  #panelBox { text-align:center; }
+  #panelCount { font-size:20px; font-weight:700; }
+  #panelCount span { color:#ffd94d; }
+  #miniGrid {
+    margin:5px auto 0; display:grid; grid-template-columns:repeat(3, 13px);
+    gap:3px; width:max-content;
+  }
+  .miniCell {
+    width:13px; height:13px; border-radius:3px;
+    background:#fff; border:1px solid rgba(0,0,0,.3);
+    transition:all .3s;
+  }
+  .miniCell.down { background:rgba(255,255,255,.12); border-color:rgba(255,255,255,.2); transform:scale(.6); }
+
+  #muteBtn {
+    pointer-events:auto;
+    min-width:48px; min-height:48px;
+    background:rgba(16,10,46,.72); border:2px solid rgba(255,255,255,.25);
+    border-radius:14px; color:#fff; font-size:22px;
+    cursor:pointer;
+  }
+
+  /* ===== 投げるボタン ===== */
+  #throwBtn {
+    position:fixed; left:50%; transform:translateX(-50%);
+    bottom:calc(env(safe-area-inset-bottom, 0px) + 22px);
+    min-width:180px; min-height:64px;
+    font-family:'BIZ UDPGothic', sans-serif;
+    font-size:24px; font-weight:700; letter-spacing:4px;
+    color:#3a1a00;
+    background:linear-gradient(180deg, #ffd94d, #ffab2e);
+    border:none; border-radius:32px;
+    box-shadow:0 6px 0 #c66a00, 0 10px 22px rgba(0,0,0,.45);
+    cursor:pointer; z-index:10;
+    transition:transform .08s, box-shadow .08s, opacity .25s;
+  }
+  #throwBtn:active { transform:translateX(-50%) translateY(4px); box-shadow:0 2px 0 #c66a00, 0 5px 12px rgba(0,0,0,.4); }
+  #throwBtn.hidden { opacity:0; pointer-events:none; }
+
+  #swipeHint {
+    position:fixed; left:50%; transform:translateX(-50%);
+    bottom:calc(env(safe-area-inset-bottom, 0px) + 34px);
+    color:#fff; font-size:16px; font-weight:700;
+    text-shadow:0 2px 6px rgba(0,0,0,.6);
+    pointer-events:none; z-index:9; opacity:0; transition:opacity .25s;
+    display:flex; align-items:center; gap:8px;
+  }
+  #swipeHint.show { opacity:.95; }
+  #swipeHint .arrow { font-size:24px; animation:swipeUp 1s ease-in-out infinite; display:inline-block; }
+  @keyframes swipeUp { 0%,100%{ transform:translateY(6px); opacity:.4;} 50%{ transform:translateY(-6px); opacity:1;} }
+
+  /* ===== メッセージ ===== */
+  #msg {
+    position:fixed; left:50%; top:34%; transform:translate(-50%,-50%) scale(.6);
+    font-size:44px; font-weight:700; color:#ffd94d;
+    -webkit-text-stroke:2px #7a2d00;
+    text-shadow:0 4px 14px rgba(0,0,0,.5);
+    opacity:0; pointer-events:none; z-index:11; white-space:nowrap;
+  }
+  #msg.pop { animation:msgPop .9s ease-out forwards; }
+  @keyframes msgPop {
+    0% { opacity:0; transform:translate(-50%,-50%) scale(.5); }
+    18% { opacity:1; transform:translate(-50%,-50%) scale(1.12); }
+    30% { transform:translate(-50%,-50%) scale(1); }
+    75% { opacity:1; }
+    100% { opacity:0; transform:translate(-50%,-62%) scale(1); }
+  }
+
+  /* ===== オーバーレイ ===== */
+  #overlay {
+    position:fixed; inset:0; z-index:20;
+    background:rgba(12,8,38,.82);
+    display:flex; flex-direction:column; justify-content:center; align-items:center;
+    gap:18px; padding:24px; text-align:center;
+    transition:opacity .4s;
+  }
+  #overlay.hidden { opacity:0; pointer-events:none; }
+  #ovTitle {
+    font-size:min(9vw, 52px); font-weight:700; color:#ffd94d; line-height:1.3;
+    -webkit-text-stroke:1px #7a2d00;
+    text-shadow:0 4px 18px rgba(0,0,0,.6);
+  }
+  #ovSub { font-size:min(4.6vw, 20px); color:#fff; line-height:1.9; font-weight:700; }
+  #ovBig {
+    font-size:min(16vw, 90px); font-weight:700; color:#fff; line-height:1.1;
+    text-shadow:0 0 26px rgba(255,217,77,.8);
+    display:none;
+  }
+  .ovBtn {
+    min-width:220px; min-height:64px;
+    font-family:'BIZ UDPGothic', sans-serif;
+    font-size:22px; font-weight:700; letter-spacing:3px; color:#3a1a00;
+    background:linear-gradient(180deg, #ffd94d, #ffab2e);
+    border:none; border-radius:32px;
+    box-shadow:0 6px 0 #c66a00, 0 10px 22px rgba(0,0,0,.45);
+    cursor:pointer; margin-top:6px;
+  }
+  .ovBtn:active { transform:translateY(4px); box-shadow:0 2px 0 #c66a00; }
+</style>
+</head>
+<body>
+<canvas id="gameCanvas"></canvas>
+
+<div id="hud">
+  <div class="hudBox" id="ballsBox">のこり<div id="ballsRow"></div></div>
+  <div class="hudBox" id="panelBox">
+    <div id="panelCount"><span>0</span> / 9 まい</div>
+    <div id="miniGrid"></div>
+  </div>
+  <button id="muteBtn" aria-label="サウンド切りかえ">🔊</button>
+</div>
+
+<button id="throwBtn">なげる</button>
+<div id="swipeHint"><span class="arrow">⬆</span>スワイプで打て！<span class="arrow">⬆</span></div>
+<div id="msg"></div>
+
+<div id="overlay">
+  <div id="ovTitle">千本ノック<br>ストラックアウト</div>
+  <div id="ovBig"></div>
+  <div id="ovSub">「なげる」でトスを上げて、<br>タイミングよくスワイプでバットをふろう！<br>10球で 9まい 全部落とせるか？</div>
+  <button class="ovBtn" id="startBtn">はじめる</button>
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "cannon-es": "https://cdn.jsdelivr.net/npm/cannon-es@0.20.0/dist/cannon-es.js"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import * as CANNON from 'cannon-es';
+
+/* =========================================================
+   ズーム・ダブルタップ拡大の完全無効化
+========================================================= */
+document.addEventListener('gesturestart', e => e.preventDefault(), { passive:false });
+document.addEventListener('gesturechange', e => e.preventDefault(), { passive:false });
+document.addEventListener('dblclick', e => e.preventDefault(), { passive:false });
+let lastTouchEnd = 0;
+document.addEventListener('touchend', e => {
+  const now = Date.now();
+  if (now - lastTouchEnd < 350) e.preventDefault();
+  lastTouchEnd = now;
+}, { passive:false });
+document.addEventListener('touchmove', e => {
+  if (e.touches.length > 1) e.preventDefault();
+}, { passive:false });
+window.addEventListener('wheel', e => { if (e.ctrlKey) e.preventDefault(); }, { passive:false });
+
+/* =========================================================
+   サウンド（Web Audio API のみ / 外部ファイルなし）
+========================================================= */
+const Sound = (() => {
+  let ctx = null, master = null, bgmGain = null, sfxGain = null;
+  let muted = false, bgmTimer = null;
+
+  function init() {
+    if (ctx) return;
+    ctx = new (window.AudioContext || window.webkitAudioContext)();
+    master = ctx.createGain(); master.gain.value = 0.9; master.connect(ctx.destination);
+    sfxGain = ctx.createGain(); sfxGain.gain.value = 0.9; sfxGain.connect(master);
+    bgmGain = ctx.createGain(); bgmGain.gain.value = 0.16; bgmGain.connect(master);
+  }
+  function resume() { if (ctx && ctx.state === 'suspended') ctx.resume(); }
+
+  function tone({ type='square', freq=440, t=0, dur=0.15, vol=0.3, slide=0, dest }) {
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    const t0 = ctx.currentTime + t;
+    o.type = type; o.frequency.setValueAtTime(freq, t0);
+    if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, freq + slide), t0 + dur);
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(vol, t0 + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    o.connect(g); g.connect(dest || sfxGain);
+    o.start(t0); o.stop(t0 + dur + 0.05);
+  }
+  function noise({ t=0, dur=0.2, vol=0.3, freq=1200, q=1, type='bandpass', slide=0 }) {
+    const len = Math.max(1, Math.floor(ctx.sampleRate * dur));
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    const src = ctx.createBufferSource(); src.buffer = buf;
+    const f = ctx.createBiquadFilter(); f.type = type; f.Q.value = q;
+    const t0 = ctx.currentTime + t;
+    f.frequency.setValueAtTime(freq, t0);
+    if (slide) f.frequency.exponentialRampToValueAtTime(Math.max(60, freq + slide), t0 + dur);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(vol, t0 + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    src.connect(f); f.connect(g); g.connect(sfxGain);
+    src.start(t0); src.stop(t0 + dur + 0.05);
+  }
+
+  const S = {
+    init, resume,
+    get muted(){ return muted; },
+    toggleMute() {
+      muted = !muted;
+      if (master) master.gain.value = muted ? 0 : 0.9;
+      return muted;
+    },
+    toss() { if(!ctx) return; tone({ type:'sine', freq:420, dur:0.28, vol:0.28, slide:520 });
+             noise({ dur:0.18, vol:0.08, freq:2500, slide:1800 }); },
+    swing() { if(!ctx) return; noise({ dur:0.20, vol:0.34, freq:900, q:1.4, slide:2600 }); },
+    crack() {
+      if(!ctx) return;
+      noise({ dur:0.09, vol:0.55, freq:3200, q:0.8, type:'highpass' });
+      tone({ type:'square', freq:1600, dur:0.06, vol:0.32, slide:-900 });
+      tone({ type:'triangle', freq:220, dur:0.12, vol:0.3, slide:-120 });
+    },
+    whiff() { if(!ctx) return; tone({ type:'triangle', freq:200, dur:0.22, vol:0.2, slide:-110 }); },
+    ground() { if(!ctx) return; noise({ dur:0.1, vol:0.14, freq:400, type:'lowpass' }); },
+    panel(n) {
+      if(!ctx) return;
+      noise({ dur:0.16, vol:0.4, freq:600, q:1, slide:-350 });               // バタン
+      const base = 523.25 * Math.pow(2, (n - 1) / 12);                        // 番号で音程が変わるキラン
+      tone({ type:'square', freq:base, t:0.06, dur:0.10, vol:0.22 });
+      tone({ type:'square', freq:base*1.5, t:0.14, dur:0.16, vol:0.22 });
+    },
+    fanfare(perfect) {
+      if(!ctx) return;
+      const seq = perfect
+        ? [523,659,784,1047,784,1047,1319,1568]
+        : [392,523,659,784];
+      seq.forEach((f,i) => {
+        tone({ type:'square', freq:f, t:i*0.13, dur:0.22, vol:0.26 });
+        tone({ type:'triangle', freq:f/2, t:i*0.13, dur:0.24, vol:0.2 });
+      });
+      if (perfect) noise({ t:seq.length*0.13, dur:0.7, vol:0.2, freq:5000, type:'highpass' });
+    },
+    /* ---------- チップチューンBGM ---------- */
+    startBGM() {
+      if (!ctx || bgmTimer) return;
+      const bpm = 118, spb = 60/bpm, step = spb/2;   // 8分音符
+      const bass  = [131,131,98,98,110,110,123,123]; // C-C-G-G-A-A-B-B
+      const lead  = [523,0,659,523, 784,0,659,784,  880,784,659,523, 587,659,587,0];
+      let nextT = ctx.currentTime + 0.1, idx = 0;
+      bgmTimer = setInterval(() => {
+        while (nextT < ctx.currentTime + 0.25) {
+          const b = bass[idx % 8];
+          tone({ type:'triangle', freq:b, t:nextT-ctx.currentTime, dur:step*0.9, vol:0.5, dest:bgmGain });
+          const l = lead[idx % 16];
+          if (l) tone({ type:'square', freq:l, t:nextT-ctx.currentTime, dur:step*0.55, vol:0.3, dest:bgmGain });
+          if (idx % 2 === 0)
+            noise({ t:nextT-ctx.currentTime, dur:0.03, vol:0.03, freq:8000, type:'highpass' });
+          nextT += step; idx++;
+        }
+      }, 60);
+    },
+    stopBGM() { if (bgmTimer) { clearInterval(bgmTimer); bgmTimer = null; } }
+  };
+  return S;
+})();
+
+/* =========================================================
+   Three.js シーン
+========================================================= */
+const canvas = document.getElementById('gameCanvas');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias:true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+const scene = new THREE.Scene();
+scene.fog = new THREE.Fog(0x2a1e5c, 30, 90);
+
+// 夕暮れ空のグラデーション
+{
+  const c = document.createElement('canvas'); c.width = 2; c.height = 256;
+  const g = c.getContext('2d');
+  const gr = g.createLinearGradient(0, 0, 0, 256);
+  gr.addColorStop(0.0, '#1a1440');
+  gr.addColorStop(0.45, '#4a2a7a');
+  gr.addColorStop(0.75, '#c4552e');
+  gr.addColorStop(1.0, '#ffb347');
+  g.fillStyle = gr; g.fillRect(0, 0, 2, 256);
+  const tex = new THREE.CanvasTexture(c);
+  const sky = new THREE.Mesh(
+    new THREE.SphereGeometry(160, 24, 16),
+    new THREE.MeshBasicMaterial({ map:tex, side:THREE.BackSide, fog:false })
+  );
+  scene.add(sky);
+}
+
+const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 300);
+const CAM_BASE = new THREE.Vector3(0.0, 3.4, 5.2);
+camera.position.copy(CAM_BASE);
+camera.lookAt(0, 1.6, -12);
+
+scene.add(new THREE.AmbientLight(0x8877cc, 0.75));
+const sun = new THREE.DirectionalLight(0xffd9a0, 1.5);
+sun.position.set(-14, 20, 8);
+sun.castShadow = true;
+sun.shadow.mapSize.set(1024, 1024);
+sun.shadow.camera.left = -25; sun.shadow.camera.right = 25;
+sun.shadow.camera.top = 25;  sun.shadow.camera.bottom = -25;
+scene.add(sun);
+
+/* ---------- グラウンド ---------- */
+const BOARD_Z = -19;
+{
+  const ground = new THREE.Mesh(
+    new THREE.CircleGeometry(80, 40),
+    new THREE.MeshStandardMaterial({ color:0x3f8f4a, roughness:1 })
+  );
+  ground.rotation.x = -Math.PI/2; ground.receiveShadow = true;
+  scene.add(ground);
+
+  const dirt = new THREE.Mesh(
+    new THREE.CircleGeometry(3.2, 32),
+    new THREE.MeshStandardMaterial({ color:0xb5854e, roughness:1 })
+  );
+  dirt.rotation.x = -Math.PI/2; dirt.position.y = 0.01; dirt.receiveShadow = true;
+  scene.add(dirt);
+
+  // 的までのライン
+  const line = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.15, Math.abs(BOARD_Z) + 2),
+    new THREE.MeshStandardMaterial({ color:0xffffff, roughness:1 })
+  );
+  line.rotation.x = -Math.PI/2;
+  line.position.set(0, 0.015, BOARD_Z/2 + 1);
+  scene.add(line);
+
+  // 照明塔
+  const poleMat = new THREE.MeshStandardMaterial({ color:0x334, roughness:.8 });
+  const lampMat = new THREE.MeshBasicMaterial({ color:0xfff3c0 });
+  [[-12, BOARD_Z-6],[12, BOARD_Z-6],[-16, 2],[16, 2]].forEach(([x,z]) => {
+    const p = new THREE.Mesh(new THREE.CylinderGeometry(0.18,0.24,14,8), poleMat);
+    p.position.set(x, 7, z); scene.add(p);
+    const l = new THREE.Mesh(new THREE.BoxGeometry(2.4,1,0.4), lampMat);
+    l.position.set(x, 14, z); l.lookAt(0, 2, -8); scene.add(l);
+  });
+
+  // 奥のネット風の壁
+  const net = new THREE.Mesh(
+    new THREE.PlaneGeometry(34, 12),
+    new THREE.MeshStandardMaterial({ color:0x22304a, roughness:1, transparent:true, opacity:0.85 })
+  );
+  net.position.set(0, 6, BOARD_Z - 4); scene.add(net);
+}
+
+/* ---------- ストラックアウトの板 ---------- */
+const PANEL_S = 1.24;              // 一辺
+const PANEL_GAP = 0.14;
+const PITCH = PANEL_S + PANEL_GAP;
+const ROW_Y = [1.55, 1.55 + PITCH, 1.55 + PITCH*2]; // 下・中・上
+const COL_X = [-PITCH, 0, PITCH];
+const panels = [];                 // {n, mesh, alive, body}
+
+function numberTexture(n) {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 256;
+  const g = c.getContext('2d');
+  g.fillStyle = '#fdf6ec'; g.fillRect(0, 0, 256, 256);
+  g.strokeStyle = '#d8452e'; g.lineWidth = 16; g.strokeRect(10, 10, 236, 236);
+  g.fillStyle = '#d8452e';
+  g.font = 'bold 150px "BIZ UDPGothic", sans-serif';
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(String(n), 128, 140);
+  return new THREE.CanvasTexture(c);
+}
+
+function buildBoard() {
+  // 枠
+  const frameMat = new THREE.MeshStandardMaterial({ color:0x2a5fb0, roughness:.6 });
+  const fw = PITCH*3 + 0.3, fh = PITCH*3 + 0.3;
+  const cy = ROW_Y[1];
+  const mk = (w, h, x, y) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.18), frameMat);
+    m.position.set(x, y, BOARD_Z - 0.12); m.castShadow = true; scene.add(m);
+  };
+  mk(fw, 0.18, 0, cy + fh/2); mk(fw, 0.18, 0, cy - fh/2);
+  mk(0.18, fh, -fw/2, cy);    mk(0.18, fh,  fw/2, cy);
+  // 支柱
+  const legMat = new THREE.MeshStandardMaterial({ color:0x1c3f78, roughness:.7 });
+  [-fw/2+0.1, fw/2-0.1].forEach(x => {
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.09,0.09, cy - fh/2 + 0.1, 8), legMat);
+    leg.position.set(x, (cy - fh/2)/2, BOARD_Z - 0.12); scene.add(leg);
+  });
+
+  let n = 1;
+  for (let r = 2; r >= 0; r--) {          // 上段から 1,2,3…
+    for (let c = 0; c < 3; c++) {
+      const geo = new THREE.BoxGeometry(PANEL_S, PANEL_S, 0.09);
+      const tex = numberTexture(n);
+      const mats = [
+        new THREE.MeshStandardMaterial({ color:0xe8ddc8 }),
+        new THREE.MeshStandardMaterial({ color:0xe8ddc8 }),
+        new THREE.MeshStandardMaterial({ color:0xe8ddc8 }),
+        new THREE.MeshStandardMaterial({ color:0xe8ddc8 }),
+        new THREE.MeshStandardMaterial({ map:tex, roughness:.75 }),   // 正面(+z=手前)
+        new THREE.MeshStandardMaterial({ color:0xcbb894 })
+      ];
+      const mesh = new THREE.Mesh(geo, mats);
+      mesh.position.set(COL_X[c], ROW_Y[r], BOARD_Z);
+      mesh.castShadow = true;
+      scene.add(mesh);
+      panels.push({ n, mesh, alive:true, body:null, home:mesh.position.clone() });
+      n++;
+    }
+  }
+}
+
+/* ---------- バッター ---------- */
+const batter = new THREE.Group();
+const swingGroup = new THREE.Group();   // 腕＋バット
+let bat;
+function buildBatter() {
+  const skin = new THREE.MeshStandardMaterial({ color:0xf2c49a, roughness:.9 });
+  const wearT = new THREE.MeshStandardMaterial({ color:0xe9e9e9, roughness:.9 });
+  const wearB = new THREE.MeshStandardMaterial({ color:0x38508a, roughness:.9 });
+  const capM  = new THREE.MeshStandardMaterial({ color:0xd8452e, roughness:.8 });
+
+  const mk = (geo, mat, x, y, z, parent=batter) => {
+    const m = new THREE.Mesh(geo, mat); m.position.set(x,y,z); m.castShadow = true;
+    parent.add(m); return m;
+  };
+  // 脚
+  mk(new THREE.BoxGeometry(0.22, 0.72, 0.24), wearB, -0.17, 0.36, 0);
+  mk(new THREE.BoxGeometry(0.22, 0.72, 0.24), wearB,  0.17, 0.36, 0);
+  // 胴
+  mk(new THREE.BoxGeometry(0.56, 0.62, 0.34), wearT, 0, 1.06, 0);
+  // 頭＋帽子
+  mk(new THREE.SphereGeometry(0.22, 16, 12), skin, 0, 1.62, 0);
+  const cap = mk(new THREE.SphereGeometry(0.23, 16, 8, 0, Math.PI*2, 0, Math.PI/2), capM, 0, 1.66, 0);
+  cap.rotation.x = -0.25;
+  mk(new THREE.BoxGeometry(0.3, 0.05, 0.22), capM, 0, 1.66, -0.28);
+
+  // 腕＋バット（肩ピボット）
+  swingGroup.position.set(0, 1.3, 0);
+  const armMat = skin;
+  const armL = mk(new THREE.CylinderGeometry(0.06,0.06,0.55,8), armMat, 0, 0, 0, swingGroup);
+  armL.rotation.z = Math.PI/2 - 0.5; armL.position.set(0.22, 0.02, -0.1);
+  const armR = mk(new THREE.CylinderGeometry(0.06,0.06,0.55,8), armMat, 0, 0, 0, swingGroup);
+  armR.rotation.z = Math.PI/2 - 0.3; armR.position.set(0.28, -0.06, -0.05);
+
+  bat = new THREE.Group();
+  const batBody = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.045, 0.028, 1.05, 10),
+    new THREE.MeshStandardMaterial({ color:0xd9a05b, roughness:.6 })
+  );
+  batBody.position.y = 0.55; batBody.castShadow = true;
+  const grip = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.032, 0.032, 0.2, 8),
+    new THREE.MeshStandardMaterial({ color:0x333333 })
+  );
+  grip.position.y = 0.06;
+  bat.add(batBody, grip);
+  bat.position.set(0.48, -0.05, -0.02);
+  bat.rotation.z = -0.9;           // 構え：バットを立てぎみに
+  swingGroup.add(bat);
+  swingGroup.rotation.y = 1.9;     // 構え位置（体の右後ろ）
+  batter.add(swingGroup);
+
+  batter.position.set(0.85, 0, 0.15);
+  batter.rotation.y = -0.15;
+  scene.add(batter);
+}
+
+/* ---------- ボール ---------- */
+const ballMesh = new THREE.Mesh(
+  new THREE.SphereGeometry(0.16, 20, 14),
+  new THREE.MeshStandardMaterial({ color:0xffffff, roughness:.4 })
+);
+ballMesh.castShadow = true;
+ballMesh.visible = false;
+scene.add(ballMesh);
+
+// 影がわかりやすいように補助の丸影
+const ballShadow = new THREE.Mesh(
+  new THREE.CircleGeometry(0.16, 16),
+  new THREE.MeshBasicMaterial({ color:0x000000, transparent:true, opacity:0.28 })
+);
+ballShadow.rotation.x = -Math.PI/2; ballShadow.visible = false;
+scene.add(ballShadow);
+
+/* =========================================================
+   cannon-es 物理ワールド
+========================================================= */
+const world = new CANNON.World({ gravity:new CANNON.Vec3(0, -9.82, 0) });
+world.broadphase = new CANNON.SAPBroadphase(world);
+const groundBody = new CANNON.Body({ type:CANNON.Body.STATIC, shape:new CANNON.Plane() });
+groundBody.quaternion.setFromEuler(-Math.PI/2, 0, 0);
+world.addBody(groundBody);
+
+let ballBody = null;
+function makeBallBody(pos, vel) {
+  if (ballBody) world.removeBody(ballBody);
+  ballBody = new CANNON.Body({
+    mass:0.15, shape:new CANNON.Sphere(0.16),
+    position:new CANNON.Vec3(pos.x, pos.y, pos.z),
+    velocity:new CANNON.Vec3(vel.x, vel.y, vel.z),
+    linearDamping:0.05
+  });
+  world.addBody(ballBody);
+}
+
+function knockPanel(p, ballVel) {
+  p.alive = false;
+  const body = new CANNON.Body({
+    mass:1.2,
+    shape:new CANNON.Box(new CANNON.Vec3(PANEL_S/2, PANEL_S/2, 0.05)),
+    position:new CANNON.Vec3(p.home.x, p.home.y, p.home.z)
+  });
+  body.velocity.set(ballVel.x*0.12, 1.2 + Math.random(), Math.min(-2.2, ballVel.z*0.18));
+  body.angularVelocity.set(-(4 + Math.random()*4), (Math.random()-0.5)*5, (Math.random()-0.5)*3);
+  world.addBody(body);
+  p.body = body;
+  p.removeAt = elapsed + 3.0;
+}
+
+/* =========================================================
+   パーティクル（紙吹雪・破片）
+========================================================= */
+const particles = [];
+const confettiColors = [0xffd94d, 0xff6b6b, 0x6bd4ff, 0x8dff6b, 0xff9ff3, 0xffffff];
+function burst(pos, count, power, gravity=9.8) {
+  for (let i = 0; i < count; i++) {
+    const m = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.1 + Math.random()*0.12, 0.1 + Math.random()*0.12),
+      new THREE.MeshBasicMaterial({
+        color:confettiColors[(Math.random()*confettiColors.length)|0],
+        side:THREE.DoubleSide
+      })
+    );
+    m.position.copy(pos);
+    scene.add(m);
+    particles.push({
+      m,
+      v:new THREE.Vector3((Math.random()-0.5)*power, Math.random()*power*0.9, (Math.random()-0.5)*power),
+      av:new THREE.Vector3(Math.random()*8, Math.random()*8, Math.random()*8),
+      g:gravity, life:1.6 + Math.random()*1.2
+    });
+  }
+}
+function rainConfetti() {  // クリア時：空から降らせる
+  for (let i = 0; i < 130; i++) {
+    const m = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.14, 0.14),
+      new THREE.MeshBasicMaterial({
+        color:confettiColors[(Math.random()*confettiColors.length)|0],
+        side:THREE.DoubleSide
+      })
+    );
+    m.position.set((Math.random()-0.5)*14, 6 + Math.random()*8, -2 - Math.random()*16);
+    scene.add(m);
+    particles.push({
+      m, v:new THREE.Vector3((Math.random()-0.5)*0.8, -1.2 - Math.random(), (Math.random()-0.5)*0.8),
+      av:new THREE.Vector3(Math.random()*5, Math.random()*5, Math.random()*5),
+      g:0.4, life:6 + Math.random()*3
+    });
+  }
+}
+function updateParticles(dt) {
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.v.y -= p.g * dt;
+    p.m.position.addScaledVector(p.v, dt);
+    p.m.rotation.x += p.av.x * dt;
+    p.m.rotation.y += p.av.y * dt;
+    p.m.rotation.z += p.av.z * dt;
+    p.life -= dt;
+    if (p.life <= 0 || p.m.position.y < -0.5) {
+      scene.remove(p.m);
+      p.m.geometry.dispose(); p.m.material.dispose();
+      particles.splice(i, 1);
+    }
+  }
+}
+
+/* =========================================================
+   ゲーム進行
+========================================================= */
+const TOTAL_BALLS = 10;
+const HIT_LOW = 0.65, HIT_HIGH = 1.95;     // 打てる高さ（ゆるめ）
+const SWEET = 1.3;                          // 一番気持ちいい高さ
+const TOSS_POS = new THREE.Vector3(0.0, 0.35, -0.35);
+
+let state = 'title';   // title / ready / pitch / flight / over
+let ballsLeft = TOTAL_BALLS;
+let downCount = 0;
+let pitchT = 0;
+let tossVy = 0;
+let swungThisPitch = false;
+let swingCooldown = 0;
+let swingAnimT = -1;
+let hitWindowUsed = false;
+let flightTimer = 0;
+let elapsed = 0;
+let timeScale = 1;
+let shake = 0;
+
+const hud = {
+  balls: document.getElementById('ballsRow'),
+  count: document.getElementById('panelCount'),
+  grid: document.getElementById('miniGrid'),
+  msg: document.getElementById('msg'),
+  throwBtn: document.getElementById('throwBtn'),
+  hint: document.getElementById('swipeHint'),
+  overlay: document.getElementById('overlay'),
+  ovTitle: document.getElementById('ovTitle'),
+  ovSub: document.getElementById('ovSub'),
+  ovBig: document.getElementById('ovBig'),
+  startBtn: document.getElementById('startBtn'),
+  muteBtn: document.getElementById('muteBtn'),
+};
+
+// ミニグリッド生成（板の並びと同じ 1..9）
+const miniCells = [];
+for (let i = 1; i <= 9; i++) {
+  const d = document.createElement('div');
+  d.className = 'miniCell';
+  hud.grid.appendChild(d);
+  miniCells.push(d);
+}
+
+function updateHUD() {
+  hud.balls.textContent = '⚾'.repeat(ballsLeft) + '・'.repeat(Math.max(0, TOTAL_BALLS - ballsLeft));
+  hud.count.innerHTML = `<span>${downCount}</span> / 9 まい`;
+  panels.forEach((p, i) => miniCells[i].classList.toggle('down', !p.alive));
+}
+
+function showMsg(text, color) {
+  hud.msg.textContent = text;
+  hud.msg.style.color = color || '#ffd94d';
+  hud.msg.classList.remove('pop');
+  void hud.msg.offsetWidth;
+  hud.msg.classList.add('pop');
+}
+
+function setState(s) {
+  state = s;
+  hud.throwBtn.classList.toggle('hidden', s !== 'ready');
+  hud.hint.classList.toggle('show', s === 'pitch');
+}
+
+function resetGame() {
+  ballsLeft = TOTAL_BALLS; downCount = 0;
+  panels.forEach(p => {
+    if (p.body) { world.removeBody(p.body); p.body = null; }
+    p.alive = true;
+    p.mesh.visible = true;
+    p.mesh.position.copy(p.home);
+    p.mesh.quaternion.identity();
+  });
+  if (ballBody) { world.removeBody(ballBody); ballBody = null; }
+  ballMesh.visible = false; ballShadow.visible = false;
+  timeScale = 1;
+  updateHUD();
+  setState('ready');
+}
+
+/* ---------- 投げる ---------- */
+function startPitch() {
+  if (state !== 'ready') return;
+  setState('pitch');
+  pitchT = 0;
+  swungThisPitch = false;
+  hitWindowUsed = false;
+  tossVy = Math.sqrt(2 * 9.8 * (1.55 - TOSS_POS.y));   // 肩の高さ(約1.55m)で頂点
+  ballMesh.position.copy(TOSS_POS);
+  ballMesh.visible = true;
+  ballShadow.visible = true;
+  if (ballBody) { world.removeBody(ballBody); ballBody = null; }
+  Sound.toss();
+}
+
+/* ---------- スイング ---------- */
+function trySwing(swipeDX, swipeDY) {
+  if (state !== 'pitch' || swingCooldown > 0) return;
+  swingCooldown = 0.45;
+  swingAnimT = 0;
+  Sound.swing();
+
+  const h = ballMesh.position.y;
+  if (!hitWindowUsed && h > HIT_LOW && h < HIT_HIGH && pitchT > 0.12) {
+    hitWindowUsed = true;
+    doHit(h, swipeDX, swipeDY);
+  } else {
+    swungThisPitch = true;
+    Sound.whiff();
+  }
+}
+
+function doHit(h, swipeDX, swipeDY) {
+  // ねらい：高さ＝タイミング（高い打点→上段）、左右＝スワイプの角度
+  const tNorm = THREE.MathUtils.clamp((h - HIT_LOW) / (HIT_HIGH - HIT_LOW), 0, 1);
+  const targetY = THREE.MathUtils.lerp(ROW_Y[0] - 0.35, ROW_Y[2] + 0.35, tNorm);
+
+  const ang = Math.atan2(swipeDX, Math.max(20, -swipeDY));   // 真上=0
+  const xNorm = THREE.MathUtils.clamp(ang / (Math.PI/4), -1, 1);
+  const targetX = xNorm * (PITCH + 0.35);
+
+  const jitter = 0.22;
+  const target = new THREE.Vector3(
+    targetX + (Math.random()-0.5)*jitter,
+    targetY + (Math.random()-0.5)*jitter,
+    BOARD_Z
+  );
+
+  // 弾道計算：T秒後にtargetへ届く初速
+  const T = 0.85;
+  const p = ballMesh.position;
+  const vel = new THREE.Vector3(
+    (target.x - p.x) / T,
+    (target.y - p.y) / T + 0.5 * 9.82 * T,
+    (target.z - p.z) / T
+  );
+  makeBallBody(p, vel);
+
+  const quality = 1 - Math.abs(h - SWEET) / 0.7;
+  if (quality > 0.75) showMsg('カキーン！', '#ffd94d');
+  else if (quality > 0.4) showMsg('ナイスヒット！', '#8dff6b');
+  else showMsg('あたった！', '#6bd4ff');
+
+  Sound.crack();
+  burst(p.clone(), 8, 2.5);
+  timeScale = 0.35;
+  shake = 0.25;
+  setState('flight');
+  flightTimer = 0;
+}
+
+/* ---------- 板ヒット判定（ゆるめ） ---------- */
+function checkPanelHits() {
+  if (!ballBody) return;
+  const bp = ballBody.position;
+  if (bp.z > BOARD_Z + 0.7 || bp.z < BOARD_Z - 0.9) return;
+  const margin = PANEL_S * 0.72;   // 半分より広め＝ゆるい判定
+  for (const p of panels) {
+    if (!p.alive) continue;
+    if (Math.abs(bp.x - p.home.x) < margin && Math.abs(bp.y - p.home.y) < margin) {
+      knockPanel(p, ballBody.velocity);
+      downCount++;
+      updateHUD();
+      Sound.panel(p.n);
+      showMsg(`${p.n} ばん おとした！`, '#ff9ff3');
+      burst(p.home.clone(), 20, 4);
+      shake = Math.max(shake, 0.3);
+      // ボールは勢いを落として跳ね返す
+      ballBody.velocity.set(ballBody.velocity.x*0.25, 1.5, 2.5);
+      break;
+    }
+  }
+}
+
+/* ---------- 1球の決着 ---------- */
+function resolvePitchMiss(msgText) {
+  ballsLeft--;
+  updateHUD();
+  if (msgText) showMsg(msgText, '#ffffff');
+  ballMesh.visible = false; ballShadow.visible = false;
+  if (ballBody) { world.removeBody(ballBody); ballBody = null; }
+  checkGameEnd() || setState('ready');
+}
+
+function resolveFlightEnd() {
+  ballMesh.visible = false; ballShadow.visible = false;
+  if (ballBody) { world.removeBody(ballBody); ballBody = null; }
+  ballsLeft--;
+  updateHUD();
+  checkGameEnd() || setState('ready');
+}
+
+function checkGameEnd() {
+  if (downCount >= 9) { gameOver(true); return true; }
+  if (ballsLeft <= 0) { gameOver(false); return true; }
+  return false;
+}
+
+function gameOver(perfect) {
+  setState('over');
+  Sound.stopBGM();
+  Sound.fanfare(perfect);
+  if (perfect) rainConfetti();
+  setTimeout(() => {
+    hud.ovBig.style.display = 'block';
+    if (perfect) {
+      hud.ovTitle.textContent = '🎉 パーフェクト！ 🎉';
+      hud.ovBig.textContent = '9/9';
+      hud.ovSub.innerHTML = '全部の板を落とした！<br>きみは ストラックアウトの達人だ！';
+    } else {
+      hud.ovTitle.textContent = 'ゲーム終了！';
+      hud.ovBig.textContent = `${downCount}まい`;
+      hud.ovSub.innerHTML = downCount >= 6
+        ? 'すごい！あと少しで全部だった！<br>もう一回チャレンジしてみよう！'
+        : 'ナイスバッティング！<br>コツは ボールが肩の高さに来たしゅんかん！';
+    }
+    hud.startBtn.textContent = 'もう一度あそぶ';
+    hud.overlay.classList.remove('hidden');
+  }, perfect ? 1600 : 900);
+}
+
+/* =========================================================
+   入力
+========================================================= */
+hud.throwBtn.addEventListener('pointerdown', e => { e.stopPropagation(); });
+hud.throwBtn.addEventListener('click', e => {
+  e.stopPropagation();
+  Sound.resume();
+  startPitch();
+});
+
+hud.muteBtn.addEventListener('click', e => {
+  e.stopPropagation();
+  const m = Sound.toggleMute();
+  hud.muteBtn.textContent = m ? '🔇' : '🔊';
+});
+
+hud.startBtn.addEventListener('click', () => {
+  Sound.init(); Sound.resume(); Sound.startBGM();
+  hud.overlay.classList.add('hidden');
+  hud.ovBig.style.display = 'none';
+  resetGame();
+});
+
+// スワイプ検出
+let swipeStart = null;
+window.addEventListener('pointerdown', e => {
+  if (e.target.closest('button')) return;
+  swipeStart = { x:e.clientX, y:e.clientY, t:performance.now() };
+}, { passive:true });
+
+window.addEventListener('pointermove', e => {
+  if (!swipeStart) return;
+  const dx = e.clientX - swipeStart.x, dy = e.clientY - swipeStart.y;
+  if (Math.hypot(dx, dy) > 42) {           // 42px動いたら即スイング（反応重視）
+    trySwing(dx, dy);
+    swipeStart = null;
+  }
+}, { passive:true });
+
+window.addEventListener('pointerup', e => {
+  if (!swipeStart) return;
+  const dx = e.clientX - swipeStart.x, dy = e.clientY - swipeStart.y;
+  if (Math.hypot(dx, dy) > 24) trySwing(dx, dy);
+  swipeStart = null;
+}, { passive:true });
+
+/* =========================================================
+   メインループ（120Hz対応：dtクランプ）
+========================================================= */
+const clock = new THREE.Clock();
+
+function resize() {
+  const w = window.innerWidth, h = window.innerHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.fov = w < h ? 62 : 52;    // 縦画面は少し広角に
+  camera.updateProjectionMatrix();
+}
+window.addEventListener('resize', resize);
+
+function animate() {
+  requestAnimationFrame(animate);
+  const rawDt = Math.min(clock.getDelta(), 1/30);   // 120Hz/60Hz差と復帰時のスパイクを吸収
+  const dt = rawDt * timeScale;
+  elapsed += rawDt;
+
+  // スローモーションから復帰
+  if (timeScale < 1) timeScale = Math.min(1, timeScale + rawDt * 1.6);
+
+  // 物理
+  world.step(1/60, dt, 5);
+
+  // トス（scripted・タイミングを取りやすい山なり）
+  if (state === 'pitch') {
+    pitchT += dt;
+    const y = TOSS_POS.y + tossVy * pitchT - 0.5 * 9.8 * pitchT * pitchT;
+    ballMesh.position.set(TOSS_POS.x, Math.max(0.08, y), TOSS_POS.z - pitchT * 0.15);
+    if (y <= 0.08) {
+      Sound.ground();
+      resolvePitchMiss(swungThisPitch ? 'ざんねん…' : 'おっとっと…');
+    }
+  }
+
+  // 打球
+  if (state === 'flight' && ballBody) {
+    flightTimer += dt;
+    ballMesh.position.copy(ballBody.position);
+    checkPanelHits();
+    if (flightTimer > 2.6 || ballBody.position.z < BOARD_Z - 3.5) resolveFlightEnd();
+  }
+
+  // ボールの丸影
+  if (ballMesh.visible) {
+    ballShadow.position.set(ballMesh.position.x, 0.02, ballMesh.position.z);
+    const s = THREE.MathUtils.clamp(1.3 - ballMesh.position.y * 0.15, 0.4, 1.3);
+    ballShadow.scale.setScalar(s);
+  }
+
+  // 落ちた板の同期＆片付け
+  for (const p of panels) {
+    if (p.body) {
+      p.mesh.position.copy(p.body.position);
+      p.mesh.quaternion.copy(p.body.quaternion);
+      if (elapsed > p.removeAt) {
+        world.removeBody(p.body); p.body = null;
+        p.mesh.visible = false;
+      }
+    }
+  }
+
+  // スイングアニメ
+  if (swingCooldown > 0) swingCooldown -= rawDt;
+  if (swingAnimT >= 0) {
+    swingAnimT += rawDt;
+    const D = 0.32;
+    if (swingAnimT >= D + 0.25) {
+      swingAnimT = -1;
+      swingGroup.rotation.y = 1.9;
+      bat.rotation.z = -0.9;
+    } else {
+      const t = Math.min(swingAnimT / D, 1);
+      const ease = 1 - Math.pow(1 - t, 3);
+      swingGroup.rotation.y = THREE.MathUtils.lerp(1.9, -1.7, ease);
+      bat.rotation.z = THREE.MathUtils.lerp(-0.9, -1.5, ease);   // スイング中はバットを寝かせる
+    }
+  } else {
+    // 待機モーション（ゆらゆら）
+    swingGroup.rotation.y = 1.9 + Math.sin(elapsed * 2.2) * 0.06;
+    batter.position.y = Math.sin(elapsed * 2.2) * 0.015;
+  }
+
+  // パーティクル
+  updateParticles(rawDt);
+
+  // カメラシェイク
+  if (shake > 0) {
+    shake = Math.max(0, shake - rawDt * 1.2);
+    camera.position.set(
+      CAM_BASE.x + (Math.random()-0.5) * shake * 0.3,
+      CAM_BASE.y + (Math.random()-0.5) * shake * 0.3,
+      CAM_BASE.z
+    );
+  } else {
+    camera.position.copy(CAM_BASE);
+  }
+  camera.lookAt(0, 1.8, -10);
+
+  renderer.render(scene, camera);
+}
+
+/* ---------- 起動 ---------- */
+async function boot() {
+  try { await document.fonts.load('bold 150px "BIZ UDPGothic"'); } catch(e) {}
+  buildBoard();
+  buildBatter();
+  updateHUD();
+  resize();
+  animate();
+}
+boot();
+</script>
+</body>
+</html>
